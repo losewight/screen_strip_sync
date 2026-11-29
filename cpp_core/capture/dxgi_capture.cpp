@@ -300,7 +300,8 @@ DxgiErr dxgi_map_desktop(UINT timeout_ms, DxgiMappedFrame *out) {
   IDXGIResource *resource = nullptr;
   HRESULT hr = E_FAIL;
 
-  // 为什么：30×timeout 不可打断会拖住 engine_stop；丢掉 1～2 帧全黑首帧足够
+  // 为什么：LastPresentTime==0 为仅指针移动等无效帧，最多跳过 1 帧；
+  // WAIT_TIMEOUT 直接返回，避免空闲超时白等 2×timeout_ms。
   for (int try_i = 0; try_i < 2; ++try_i) {
     if (!engine_is_running())
       return DxgiErr::AcquireTimeout;
@@ -309,7 +310,7 @@ DxgiErr dxgi_map_desktop(UINT timeout_ms, DxgiMappedFrame *out) {
     hr = g_duplication->AcquireNextFrame(timeout_ms, &info, &resource);
 
     if (hr == DXGI_ERROR_WAIT_TIMEOUT)
-      continue;
+      return DxgiErr::AcquireTimeout;
 
     if (FAILED(hr))
       return acquire_fail_err(hr);

@@ -5,6 +5,31 @@
 
 static std::mutex g_serial_mtx; // 串口互斥锁
 
+// 实测 60ms 为固件稳定收帧底线（<60ms 会粘帧）；以 WriteFile 起点到下一帧起点为准
+static constexpr double kMinFramePeriodMs = 60.0;
+static HANDLE g_last_tx_handle = INVALID_HANDLE_VALUE;
+static LONGLONG g_last_tx_qpc = 0;
+
+LONGLONG serial_qpc_freq() {
+  static const LONGLONG freq = [] {
+    LARGE_INTEGER f{};
+    QueryPerformanceFrequency(&f);
+    return f.QuadPart > 0 ? f.QuadPart : 1;
+  }();
+  return freq;
+}
+
+LONGLONG serial_qpc_now() {
+  LARGE_INTEGER t{};
+  QueryPerformanceCounter(&t);
+  return t.QuadPart;
+}
+
+static inline LONGLONG min_period_ticks() {
+  return (LONGLONG)(kMinFramePeriodMs * (double)serial_qpc_freq() / 1000.0 +
+                    0.5);
+}
+
 // 为什么：保护「仍有效」句柄集合；外部 g_serial_handle 无锁，
 // WriteFile/Close 只信任登记过的值，拒绝已 close 或被系统复用的旧句柄。
 static HANDLE g_live[4] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE,
@@ -107,12 +132,24 @@ bool open_com(const char *port_name, HANDLE *out_handle) {
       CloseHandle(h);
       return false;
     }
+    g_last_tx_handle = INVALID_HANDLE_VALUE;
+    g_last_tx_qpc = 0;
   }
   *out_handle = h;
   return true;
 } // open_com
 
-// 发送一帧数据。节流在锁内：外层再 Sleep 会变成 ≥100ms，且关灯/高亮会 0ms 连写。
+LONGLONG serial_next_frame_qpc(HANDLE handle) {
+  std::lock_guard<std::mutex> lock(g_serial_mtx);
+  if (!live_contains_unlocked(handle))
+    return 0;
+  if (g_last_tx_handle != handle || g_last_tx_qpc <= 0)
+    return 0;
+  return g_last_tx_qpc + min_period_ticks();
+}
+
+// 发送一帧数据。写前在锁内补齐 ≥60ms 起点到起点间隔：
+// 既保证任意线程不 0ms 连写，又让上层可以在抓屏前睡掉大头等待，写前采到最新画面。
 bool send_one_frame(HANDLE handle, const char *data, DWORD frame_len) {
   if (data == nullptr || frame_len >= 120)
     return false;
@@ -123,8 +160,28 @@ bool send_one_frame(HANDLE handle, const char *data, DWORD frame_len) {
   // 为什么：未登记 = 已 close 或从未 open；拒写防旧值复用后写到别的内核对象
   if (!live_contains_unlocked(handle))
     return false;
+
+  if (g_last_tx_handle == handle && g_last_tx_qpc > 0) {
+    const LONGLONG freq = serial_qpc_freq();
+    const LONGLONG target = g_last_tx_qpc + min_period_ticks();
+    for (;;) {
+      const LONGLONG now = serial_qpc_now();
+      if (now >= target)
+        break;
+      const double remain_ms = (double)(target - now) * 1000.0 / (double)freq;
+      if (remain_ms >= 2.0) {
+        Sleep((DWORD)(remain_ms - 1.0));
+      } else {
+        Sleep(0);
+      }
+    }
+  }
+
+  const LONGLONG tx_start = serial_qpc_now();
   DWORD written = 0;
   BOOL ok = WriteFile(handle, data, frame_len, &written, nullptr);
+  g_last_tx_handle = handle;
+  g_last_tx_qpc = tx_start;
   if (!ok || written != frame_len) {
     // 为什么：短写会把半帧留在设备缓冲；不清 + 不补 CRLF，下一帧会拼死机
     printf("WriteFile failed: GetLastError=%lu written=%lu/%lu\n",
@@ -134,10 +191,10 @@ bool send_one_frame(HANDLE handle, const char *data, DWORD frame_len) {
     if (written > 0) {
       DWORD crlf = 0;
       WriteFile(handle, "\r\n", 2, &crlf, nullptr);
+      g_last_tx_qpc = serial_qpc_now();
     }
     return false;
   }
-  Sleep(50);
   return true;
 }
 
@@ -183,5 +240,9 @@ void close_com(HANDLE handle) {
   // 未登记：已关过或无效，直接返回防 double-close
   if (!live_unregister_unlocked(handle))
     return;
+  if (g_last_tx_handle == handle) {
+    g_last_tx_handle = INVALID_HANDLE_VALUE;
+    g_last_tx_qpc = 0;
+  }
   CloseHandle(handle);
 }

@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <timeapi.h>
 
 // 静态桌面 / 静止黑屏兜底：DXGI AcquireTimeout 表示画面未变化；
 // 若 EMA 尚未收敛或 seg_gate 仍在亮灯/收尾，用最近一次有效采样推进直到稳态。
@@ -373,13 +374,53 @@ static void sleep_while_running(DWORD ms) {
   }
 }
 
+struct MmTimer1ms {
+  MmTimer1ms() { timeBeginPeriod(1); }
+  ~MmTimer1ms() { timeEndPeriod(1); }
+};
+
+// 为什么：在发帧前用 15ms 切片睡掉等待窗口，既保证 engine_stop 迅速响应，
+// 又把抓屏采样贴近 60ms 发帧时刻（减少帧陈旧度）。
+static void sleep_until_qpc_while_running(LONGLONG target_qpc, LONGLONG freq) {
+  while (g_running.load()) {
+    const LONGLONG now = serial_qpc_now();
+    if (now >= target_qpc)
+      break;
+    const double remain_ms = (double)(target_qpc - now) * 1000.0 / (double)freq;
+    if (remain_ms >= 2.0) {
+      DWORD chunk = (DWORD)(remain_ms - 1.0);
+      if (chunk > 15)
+        chunk = 15;
+      Sleep(chunk);
+    } else {
+      Sleep(0);
+    }
+  }
+}
+
 void frame_loop(HANDLE h) {
+  const MmTimer1ms timer_1ms;
+  const LONGLONG freq = serial_qpc_freq();
+  double est_produce_ms = 4.0;
   int i = 0;
   int recover_fails = 0;
   DWORD last_recover_log = 0;
   while (g_running.load()) {
+    const LONGLONG next_tx = serial_next_frame_qpc(h);
+    if (next_tx > 0) {
+      const LONGLONG lead_ticks =
+          (LONGLONG)((est_produce_ms + 1.0) * (double)freq / 1000.0);
+      sleep_until_qpc_while_running(next_tx - lead_ticks, freq);
+    }
+    if (!g_running.load())
+      break;
+
+    const LONGLONG t_prod0 = serial_qpc_now();
     char frame_buf[128];
     DxgiErr e = produce_colors(i, frame_buf, sizeof(frame_buf));
+    const double produce_ms =
+        (double)(serial_qpc_now() - t_prod0) * 1000.0 / (double)freq;
+
     // DuplicateFailed：recover 拆掉后 init 失败，指针已空，须继续试再建
     if (e == DxgiErr::AccessLost || e == DxgiErr::DuplicateFailed) {
       // 为什么：ACCESS_LOST 后死指针仍非空，必须 recover 而非 ensure
@@ -401,8 +442,14 @@ void frame_loop(HANDLE h) {
       continue;
     }
     if (e != DxgiErr::Ok) {
-      sleep_while_running(10);
+      sleep_while_running(2);
       continue;
+    }
+    if (produce_ms < 25.0) {
+      double clamped = produce_ms;
+      if (clamped < 1.0)
+        clamped = 1.0;
+      est_produce_ms = 0.3 * clamped + 0.7 * est_produce_ms;
     }
     // 为什么：produce 可能很慢；写出前再看一次，避免停机后又发一帧把灯点亮
     if (!g_running.load())
