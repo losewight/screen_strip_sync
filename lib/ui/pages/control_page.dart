@@ -133,6 +133,18 @@ class ControlPage extends ConsumerWidget {
                           : null,
                     ),
                     _SwitchRow(
+                      title: '显示器电源联动',
+                      subtitle:
+                          '关闭所选显示器电源或拔线时自动熄灭灯带，重新开启后恢复（需显示器支持 DDC/CI 或热插拔）',
+                      value: cfg.monitorPowerSync,
+                      onChanged: canEdit
+                          ? (v) {
+                              config.setMonitorPowerSync(v);
+                              notifier.sendMonitorPowerSync(v);
+                            }
+                          : null,
+                    ),
+                    _SwitchRow(
                       title: '关机时灯带自动关闭',
                       subtitle: 'Windows 关机时自动关闭灯带',
                       value: cfg.turnOffOnShutdown,

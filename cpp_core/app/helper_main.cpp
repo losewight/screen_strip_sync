@@ -12,6 +12,7 @@
 #include "helper_log.h"
 #include "ipc_loop.h"
 #include "light_engine.h"
+#include "monitor_watch.h"
 #include "tray_icon.h"
 #include "ui_launcher.h"
 
@@ -155,6 +156,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 
   // 为什么：托盘窗兼收电源广播；ipc_run 占主线程，托盘在独立消息循环
   tray_start();
+  monitor_watch_start();
 
   // 为什么：串口开口可能拖数秒；丢到 boot 线程，主路径先 listen 拉 UI
   helper_boot_serial_async(boot_cfg);

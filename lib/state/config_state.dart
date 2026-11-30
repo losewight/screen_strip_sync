@@ -141,6 +141,10 @@ class ConfigNotifier extends Notifier<AppConfig> {
     state = state.copyWith(screenOffSync: value);
   }
 
+  void setMonitorPowerSync(bool value) {
+    state = state.copyWith(monitorPowerSync: value);
+  }
+
   void setTurnOffOnShutdown(bool value) {
     state = state.copyWith(turnOffOnShutdown: value);
   }

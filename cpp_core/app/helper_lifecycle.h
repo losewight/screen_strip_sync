@@ -14,14 +14,23 @@ bool helper_is_shutting_down();
 void helper_set_sleep_sync(bool on);
 bool helper_get_sleep_sync();
 
-// screen_off_sync: 控制显示器息屏时是否关灯（与 sleep_sync 独立）
+// screen_off_sync: 控制 Windows 系统息屏时是否关灯（与 sleep_sync 独立）
 void helper_set_screen_off_sync(bool on);
 bool helper_get_screen_off_sync();
 
-// 显示器息屏：停引擎 + 发黑帧，不污染 g_intent / lastScene
+// monitor_power_sync: 控制外接显示器物理电源开关/热插拔时是否关灯（PnP + DDC/CI）
+void helper_set_monitor_power_sync(bool on);
+bool helper_get_monitor_power_sync();
+
+// 当前是否处于息屏/关屏暂灭状态（供 IPC / 托盘按 soft_off 展示，不改内部 g_intent）
+bool helper_is_monitor_blanked();
+
+// 显示器关屏：异步停引擎 + 发黑帧，不污染 g_intent / lastScene
 void helper_on_monitor_off();
-// 显示器亮屏：按 g_intent 恢复
+// 显示器开启：异步按 g_intent 恢复（含 DXGI 重试与锁屏兼容）
 void helper_on_monitor_on();
+// 用户通过 UI / 托盘手动切换灯效或关灯时调用，清除暂灭标记防止后续误恢复
+void helper_note_manual_light_command();
 
 void helper_on_suspend();
 void helper_resume_from_sleep();

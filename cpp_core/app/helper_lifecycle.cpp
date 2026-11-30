@@ -4,6 +4,7 @@
 #include "dxgi_capture.h"
 #include "ipc_loop.h"
 #include "light_engine.h"
+#include "monitor_watch.h"
 #include "serial_port.h"
 #include "ui_launcher.h"
 
@@ -18,6 +19,7 @@ static HANDLE g_serial_handle = INVALID_HANDLE_VALUE;
 static std::atomic_bool g_shutting_down{false};
 static std::atomic_bool g_sleep_sync{true};
 static std::atomic_bool g_screen_off_sync{false};
+static std::atomic_bool g_monitor_power_sync{false};
 static std::atomic_bool g_monitor_blanked{false};
 
 // 休眠已拆资源；防 QUERYSUSPEND+SUSPEND 连发覆盖快照
@@ -53,40 +55,74 @@ void helper_note_resources_ready() { g_resources_torn.store(false); }
 void helper_set_screen_off_sync(bool on) {
   g_screen_off_sync.store(on);
   printf("screen_off_sync=%d\n", on ? 1 : 0);
+  monitor_watch_set_os_enabled(on);
 }
 
 bool helper_get_screen_off_sync() { return g_screen_off_sync.load(); }
 
+void helper_set_monitor_power_sync(bool on) {
+  g_monitor_power_sync.store(on);
+  printf("monitor_power_sync=%d\n", on ? 1 : 0);
+  monitor_watch_set_hw_enabled(on);
+}
+
+bool helper_get_monitor_power_sync() { return g_monitor_power_sync.load(); }
+
+bool helper_is_monitor_blanked() { return g_monitor_blanked.load(); }
+
+void helper_note_manual_light_command() { g_monitor_blanked.store(false); }
+
 void helper_on_monitor_off() {
-  if (g_shutting_down.load()) return;
-  if (!g_screen_off_sync.load()) return;
+  if (g_shutting_down.load())
+    return;
+  if (!g_screen_off_sync.load() && !g_monitor_power_sync.load())
+    return;
 
   bool expected = false;
-  if (!g_monitor_blanked.compare_exchange_strong(expected, true)) return;
+  if (!g_monitor_blanked.compare_exchange_strong(expected, true))
+    return;
 
+  const DisplayIntent intent = engine_get_display_intent();
   engine_stop();
   HANDLE *p = helper_serial();
-  if (p && *p != INVALID_HANDLE_VALUE) {
+  if (p && *p != INVALID_HANDLE_VALUE &&
+      intent.kind != DisplayIntentKind::SoftOff) {
     send_solid(*p, "000000");
   }
   ipc_push_runtime_status();
-  printf("monitor off: blanked (intent preserved)\n");
+  printf("monitor off: blanked (intent kind=%d preserved)\n",
+         (int)intent.kind);
 }
 
 void helper_on_monitor_on() {
-  if (g_shutting_down.load()) return;
-  
+  if (g_shutting_down.load())
+    return;
+
   bool expected = true;
-  if (!g_monitor_blanked.compare_exchange_strong(expected, false)) return;
-  
+  if (!g_monitor_blanked.compare_exchange_strong(expected, false))
+    return;
+
   HANDLE *p = helper_serial();
   if (!p || *p == INVALID_HANDLE_VALUE) {
     printf("monitor on: no serial, skip restore\n");
     return;
   }
-  
-  DisplayIntent intent = engine_get_display_intent();
-  apply_display_intent(*p, intent);
+
+  const DisplayIntent intent = engine_get_display_intent();
+  if (intent.kind == DisplayIntentKind::Engine ||
+      intent.kind == DisplayIntentKind::Region) {
+    // 显示器刚开启时 DXGI 可能需要短暂重建，重连几轮确保绑回目标屏
+    for (int i = 0; i < 6 && !g_shutting_down.load(); ++i) {
+      if (engine_recover_dxgi())
+        break;
+      Sleep(300);
+    }
+  }
+  if (g_shutting_down.load())
+    return;
+  if (intent.kind != DisplayIntentKind::SoftOff) {
+    apply_display_intent(*p, intent);
+  }
   ipc_push_runtime_status();
   printf("monitor on: restored intent kind=%d\n", (int)intent.kind);
 }
@@ -106,14 +142,17 @@ static void sleep_interruptible_shutdown(DWORD ms) {
 }
 
 void helper_on_suspend() {
-  g_monitor_blanked.store(false); // suspend 接管，blanked 语义结束
   if (g_shutting_down.load())
     return;
-  // 为什么：sleep_sync=0 必须完全 no-op；拆 COM 会把正在追色的灯带弄灭
+  // 为什么：sleep_sync=0 必须完全 no-op；拆 COM 会把正在追色的灯带弄灭，
+  // 且保留 g_monitor_blanked 以便单独开启息屏/显示器联动时唤醒仍可恢复
   if (!g_sleep_sync.load()) {
     printf("suspend: sleep_sync=0, no-op\n");
     return;
   }
+
+  monitor_watch_on_suspend();
+  g_monitor_blanked.store(false); // suspend 接管，blanked 语义结束
 
   bool expected = false;
   if (!g_resources_torn.compare_exchange_strong(expected, true)) {
@@ -261,6 +300,7 @@ static void resume_worker_body() {
 void helper_resume_from_sleep() {
   if (g_shutting_down.load())
     return;
+  monitor_watch_on_resume();
   if (!g_sleep_sync.load()) {
     printf("resume: sleep_sync=0, no-op\n");
     return;
@@ -587,6 +627,7 @@ void helper_shutdown(bool turn_off_lights) {
   if (ipc_push_ui_quit())
     Sleep(150);
 
+  monitor_watch_stop();
   helper_boot_serial_wait();
 
   {

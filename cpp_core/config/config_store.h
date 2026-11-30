@@ -35,6 +35,7 @@ struct HelperConfig {
   bool serialConfigured = false;
   bool autoSleepSync = true;
   bool screenOffSync = false;
+  bool monitorPowerSync = false;
   bool turnOffOnShutdown = true;
   bool startOnBoot = false;
   bool hasMap = false;
@@ -90,6 +91,7 @@ void config_set_com(const char *com); // 已规范化的 COMn
 void config_set_capture_output(const char *name); // 空/"auto"/DeviceName
 void config_set_sleep_sync(bool on);
 void config_set_screen_off_sync(bool on);
+void config_set_monitor_power_sync(bool on);
 void config_set_shutdown_off(bool on);
 void config_set_autostart(bool on); // JSON + HKCU Run
 void config_set_last_scene(

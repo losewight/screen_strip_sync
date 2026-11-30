@@ -240,6 +240,7 @@ mixin _HelperStatusHandlers on _HelperStateBase {
   void sendCaptureOutput(String name);
   void sendSleepSync(bool enabled);
   void sendScreenOffSync(bool enabled);
+  void sendMonitorPowerSync(bool enabled);
   void sendAutostart(bool enabled);
   void sendShutdownOff(bool enabled);
   void syncSegmentMapFromConfig();

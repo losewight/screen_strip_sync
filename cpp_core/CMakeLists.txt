@@ -13,6 +13,7 @@ add_executable(helper WIN32
   app/app_paths.cpp
   app/helper_log.cpp
   app/helper_lifecycle.cpp
+  app/monitor_power_state.cpp
   config/config_store.cpp
   config/config_apply.cpp
   config/config_persist.cpp
@@ -39,6 +40,7 @@ add_executable(helper WIN32
   capture/subtitle_detect.cpp
   capture/hdr_convert.cpp
   shell/tray_icon.cpp
+  shell/monitor_watch.cpp
   shell/ui_launcher.cpp
   shell/helper.rc
 )
@@ -53,7 +55,7 @@ target_include_directories(helper PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/shell
 )
 
-target_link_libraries(helper PRIVATE kernel32 user32 shell32 ole32 uuid comctl32 advapi32 ws2_32 d3d11 dxgi)
+target_link_libraries(helper PRIVATE kernel32 user32 shell32 ole32 uuid comctl32 advapi32 ws2_32 d3d11 dxgi dxva2 cfgmgr32)
 
 # 为什么：GUI 子系统下原生 printf 无控制台；/FI 宏转到 g_helper_log
 # /utf-8：源文件与执行字符集均按 UTF-8，消掉中文注释触发的 C4819（代码页 936）
@@ -123,6 +125,18 @@ target_include_directories(pipeline_test PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/engine
 )
 target_compile_options(pipeline_test PRIVATE /utf-8)
+
+# 显示器电源融合状态机离线断言测试（控制台；不编入 helper；仅本地存在 experiments 时配置）
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/monitor_power_test/monitor_power_test.cpp")
+  add_executable(monitor_power_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/monitor_power_test/monitor_power_test.cpp
+    app/monitor_power_state.cpp
+  )
+  target_include_directories(monitor_power_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/app
+  )
+  target_compile_options(monitor_power_test PRIVATE /utf-8)
+endif()
 
 # experiments/frame_interval_limit：极限帧间隔摸底（控制台，不编入 helper）
 # add_executable(interval_limit_test

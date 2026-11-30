@@ -466,6 +466,11 @@ bool config_parse_json(const char *json, HelperConfig *cfg,
       if (!parse_bool(p, &b))
         return false;
       cfg->screenOffSync = b;
+    } else if (strcmp(key, "monitorPowerSync") == 0) {
+      bool b = false;
+      if (!parse_bool(p, &b))
+        return false;
+      cfg->monitorPowerSync = b;
     } else if (strcmp(key, "turnOffOnShutdown") == 0) {
       bool b = true;
       if (!parse_bool(p, &b))
@@ -674,6 +679,9 @@ std::string config_format_json(const HelperConfig &c) {
   o.append(",\n");
   o.append("  \"screenOffSync\": ");
   o.append(c.screenOffSync ? "true" : "false");
+  o.append(",\n");
+  o.append("  \"monitorPowerSync\": ");
+  o.append(c.monitorPowerSync ? "true" : "false");
   o.append(",\n");
   o.append("  \"turnOffOnShutdown\": ");
   o.append(c.turnOffOnShutdown ? "true" : "false");

@@ -61,6 +61,7 @@ void config_apply() {
   }
   helper_set_sleep_sync(c.autoSleepSync);
   helper_set_screen_off_sync(c.screenOffSync);
+  helper_set_monitor_power_sync(c.monitorPowerSync);
 
   if (c.hasMap) {
     char payload[512];

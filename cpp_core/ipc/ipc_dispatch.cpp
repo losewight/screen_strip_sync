@@ -64,6 +64,7 @@ DispatchResult dispatch_line(const char *line, HANDLE *serial, SOCKET client) {
   if (strcmp(line, "off") == 0) {
     if (!require_serial(serial, client, "off"))
       return DispatchResult::Continue;
+    helper_note_manual_light_command();
     engine_stop();
     printf("cmd=off\n");
     power_off(*serial);
@@ -73,6 +74,7 @@ DispatchResult dispatch_line(const char *line, HANDLE *serial, SOCKET client) {
   if (strcmp(line, "soft_off") == 0) {
     if (!require_serial(serial, client, "soft_off"))
       return DispatchResult::Continue;
+    helper_note_manual_light_command();
     engine_stop();
     engine_set_intent_soft_off();
     config_set_last_scene("off");
@@ -83,6 +85,7 @@ DispatchResult dispatch_line(const char *line, HANDLE *serial, SOCKET client) {
   if (strcmp(line, "start") == 0) {
     if (!require_serial(serial, client, "start"))
       return DispatchResult::Continue;
+    helper_note_manual_light_command();
     letterbox_set_hard_disable(false);
     letterbox_reset();
     subtitle_set_hard_disable(false);
@@ -97,6 +100,7 @@ DispatchResult dispatch_line(const char *line, HANDLE *serial, SOCKET client) {
   if (strcmp(line, "start_region") == 0) {
     if (!require_serial(serial, client, "start_region"))
       return DispatchResult::Continue;
+    helper_note_manual_light_command();
     letterbox_set_hard_disable(false);
     letterbox_reset();
     subtitle_set_hard_disable(false);
@@ -108,6 +112,7 @@ DispatchResult dispatch_line(const char *line, HANDLE *serial, SOCKET client) {
     return DispatchResult::Continue;
   }
   if (strcmp(line, "stop") == 0) {
+    helper_note_manual_light_command();
     engine_stop();
     engine_set_intent_idle();
     config_set_last_scene("idle");
@@ -122,6 +127,7 @@ DispatchResult dispatch_line(const char *line, HANDLE *serial, SOCKET client) {
       // 已回推 reconnect_fail
     } else {
       printf("cmd=solid color=%s\n", color);
+      helper_note_manual_light_command();
       engine_stop();
       engine_set_intent_solid(color);
       send_solid(*serial, color);
@@ -144,6 +150,7 @@ DispatchResult dispatch_line(const char *line, HANDLE *serial, SOCKET client) {
     } else {
       printf("cmd=highlight %ld\n", v);
       // 为什么：worker 仍跑时高亮会与 RGB 帧 0ms 连写，校准段会被下一帧冲掉
+      helper_note_manual_light_command();
       letterbox_set_hard_disable(true);
       subtitle_set_hard_disable(true);
       engine_stop();

@@ -66,6 +66,7 @@ abstract final class DiagExporter {
     buf.writeln('comPort(config): ${config.comPort}');
     buf.writeln('autoSleepSync: ${config.autoSleepSync}');
     buf.writeln('screenOffSync: ${config.screenOffSync}');
+    buf.writeln('monitorPowerSync: ${config.monitorPowerSync}');
     buf.writeln('turnOffOnShutdown: ${config.turnOffOnShutdown}');
     buf.writeln('startOnBoot: ${config.startOnBoot}');
     buf.writeln('wallCompEnabled: ${config.wallCompEnabled}');

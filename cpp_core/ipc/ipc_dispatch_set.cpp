@@ -318,6 +318,18 @@ bool try_dispatch_set(const char *line, HANDLE *serial, SOCKET client) {
     }
     return true;
   }
+  if (strncmp(line, "set monitor_power_sync ", 23) == 0) {
+    const char *p = line + 23;
+    while (*p == ' ' || *p == '\t')
+      ++p;
+    if ((*p == '0' || *p == '1') && p[1] == '\0') {
+      config_set_monitor_power_sync(*p == '1');
+      printf("cmd=set monitor_power_sync %c\n", *p);
+    } else {
+      printf("bad set monitor_power_sync: [%s]\n", p);
+    }
+    return true;
+  }
   if (strncmp(line, "set shutdown_off ", 17) == 0) {
     const char *p = line + 17;
     while (*p == ' ' || *p == '\t')

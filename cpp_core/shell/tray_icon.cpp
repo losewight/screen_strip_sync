@@ -4,6 +4,7 @@
 #include "helper_lifecycle.h"
 #include "ipc_loop.h"
 #include "light_engine.h"
+#include "monitor_watch.h"
 #include "resource.h"
 #include "ui_launcher.h"
 
@@ -33,7 +34,15 @@ static std::atomic_bool g_started{false};
 static std::atomic_bool g_stop_requested{false};
 static std::atomic<HWND> g_hwnd{nullptr};
 static HPOWERNOTIFY g_suspend_notify = nullptr;
+static HPOWERNOTIFY g_console_display_notify = nullptr;
 static HPOWERNOTIFY g_monitor_notify = nullptr;
+// {6FE69556-704A-47A0-8F24-C28D936FDA47} GUID_CONSOLE_DISPLAY_STATE
+static constexpr GUID kGuidConsoleDisplayState = {
+    0x6FE69556,
+    0x704A,
+    0x47A0,
+    {0x8F, 0x24, 0xC2, 0x8D, 0x93, 0x6F, 0xDA, 0x47},
+};
 static UINT g_taskbar_created = 0;
 static NOTIFYICONDATAW g_nid{};
 static bool g_nid_added = false;
@@ -115,6 +124,7 @@ static void tray_soft_off() {
     printf("tray soft_off: no serial\n");
     return;
   }
+  helper_note_manual_light_command();
   engine_stop();
   engine_set_intent_soft_off();
   send_solid(h, "000000");
@@ -130,6 +140,7 @@ static void tray_start_engine() {
     printf("tray start engine: no serial\n");
     return;
   }
+  helper_note_manual_light_command();
   engine_start(h);
   engine_set_intent_engine();
   config_set_last_scene("engine");
@@ -143,6 +154,7 @@ static void tray_start_region() {
     printf("tray start region: no serial\n");
     return;
   }
+  helper_note_manual_light_command();
   engine_start_region(h);
   engine_set_intent_region();
   config_set_last_scene("region");
@@ -176,19 +188,26 @@ static void tray_show_menu(HWND hwnd) {
   const UINT light_flags =
       MF_STRING | (has_serial ? 0u : (MF_GRAYED | MF_DISABLED));
   // 对勾读运行时 intent（与 UI display 状态同源），非 lastScene：
-  // 后者是冷启动恢复用的持久化场景，suspend/断连期间与实际灯态不同步
+  // 息屏/物理关屏暂灭期间统一勾选「关灯」，与 UI「已熄灯」逻辑一致。
   const DisplayIntent intent = engine_get_display_intent();
+  const bool blanked = helper_is_monitor_blanked();
   AppendMenuW(menu,
               light_flags |
-                  (intent.kind == DisplayIntentKind::Engine ? MF_CHECKED : 0),
+                  (!blanked && intent.kind == DisplayIntentKind::Engine
+                       ? MF_CHECKED
+                       : 0),
               IDM_TRAY_START_ENGINE, L"流光溢彩");
   AppendMenuW(menu,
               light_flags |
-                  (intent.kind == DisplayIntentKind::Region ? MF_CHECKED : 0),
+                  (!blanked && intent.kind == DisplayIntentKind::Region
+                       ? MF_CHECKED
+                       : 0),
               IDM_TRAY_START_REGION, L"屏幕氛围");
   AppendMenuW(menu,
               light_flags |
-                  (intent.kind == DisplayIntentKind::SoftOff ? MF_CHECKED : 0),
+                  ((blanked || intent.kind == DisplayIntentKind::SoftOff)
+                       ? MF_CHECKED
+                       : 0),
               IDM_TRAY_SOFT_OFF, L"关灯");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
@@ -285,18 +304,28 @@ static LRESULT CALLBACK tray_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam,
     }
     if (wParam == PBT_POWERSETTINGCHANGE) {
       auto *pbs = reinterpret_cast<const POWERBROADCAST_SETTING *>(lParam);
-      if (pbs && IsEqualGUID(pbs->PowerSetting, GUID_MONITOR_POWER_ON)) {
+      if (pbs && pbs->DataLength >= sizeof(DWORD) &&
+          (IsEqualGUID(pbs->PowerSetting, kGuidConsoleDisplayState) ||
+           IsEqualGUID(pbs->PowerSetting, GUID_MONITOR_POWER_ON))) {
         const DWORD state = *reinterpret_cast<const DWORD *>(pbs->Data);
-        printf("power: monitor %lu\n", state);
         if (state == 0) {
-          helper_on_monitor_off();
+          printf("power: monitor 0 (off)\n");
+          monitor_watch_on_os_power(false);
+        } else if (state == 1) {
+          printf("power: monitor 1 (on)\n");
+          monitor_watch_on_os_power(true);
         } else {
-          // state==1 (on) 或 state==2 (dimmed) 均视为亮屏
-          helper_on_monitor_on();
+          // state==2 (PowerMonitorDim) 仅为变暗预警，不关灯也不误触发亮屏
+          printf("power: monitor %lu (dim, ignored)\n",
+                 static_cast<unsigned long>(state));
         }
         return TRUE;
       }
     }
+    break;
+
+  case WM_DISPLAYCHANGE:
+    monitor_watch_on_display_change();
     break;
 
   case WM_QUERYENDSESSION:
@@ -319,6 +348,14 @@ static LRESULT CALLBACK tray_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam,
     if (g_suspend_notify) {
       UnregisterSuspendResumeNotification(g_suspend_notify);
       g_suspend_notify = nullptr;
+    }
+    if (g_console_display_notify) {
+      UnregisterPowerSettingNotification(g_console_display_notify);
+      g_console_display_notify = nullptr;
+    }
+    if (g_monitor_notify) {
+      UnregisterPowerSettingNotification(g_monitor_notify);
+      g_monitor_notify = nullptr;
     }
     PostQuitMessage(0);
     return 0;
@@ -366,10 +403,19 @@ static void tray_thread_main() {
   } else {
     printf("tray suspend notify ok\n");
   }
+  g_console_display_notify = RegisterPowerSettingNotification(
+      hwnd, &kGuidConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
+  if (!g_console_display_notify) {
+    printf("RegisterPowerSettingNotification(CONSOLE_DISPLAY_STATE) failed: "
+           "%lu\n",
+           (unsigned long)GetLastError());
+  } else {
+    printf("tray console display notify ok\n");
+  }
   g_monitor_notify = RegisterPowerSettingNotification(
       hwnd, &GUID_MONITOR_POWER_ON, DEVICE_NOTIFY_WINDOW_HANDLE);
   if (!g_monitor_notify) {
-    printf("RegisterPowerSettingNotification failed: %lu\n",
+    printf("RegisterPowerSettingNotification(MONITOR_POWER_ON) failed: %lu\n",
            (unsigned long)GetLastError());
   } else {
     printf("tray monitor notify ok\n");
@@ -389,6 +435,14 @@ static void tray_thread_main() {
   if (g_suspend_notify) {
     UnregisterSuspendResumeNotification(g_suspend_notify);
     g_suspend_notify = nullptr;
+  }
+  if (g_console_display_notify) {
+    UnregisterPowerSettingNotification(g_console_display_notify);
+    g_console_display_notify = nullptr;
+  }
+  if (g_monitor_notify) {
+    UnregisterPowerSettingNotification(g_monitor_notify);
+    g_monitor_notify = nullptr;
   }
   HWND doomed = g_hwnd.exchange(nullptr);
   if (doomed)

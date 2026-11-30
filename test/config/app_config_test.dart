@@ -53,6 +53,8 @@ void main() {
       expect(cfg.lastConnectedCom, '');
       expect(cfg.serialConfigured, isFalse);
       expect(cfg.autoSleepSync, isTrue);
+      expect(cfg.screenOffSync, isFalse);
+      expect(cfg.monitorPowerSync, isFalse);
       expect(cfg.turnOffOnShutdown, isTrue);
       expect(cfg.startOnBoot, isFalse);
       expect(cfg.regionBlur, 3);
@@ -140,6 +142,37 @@ void main() {
       expect(
         AppConfig.fromCfgLines(const []).subtitleDetect,
         isTrue,
+      );
+    });
+
+    test('parses screen_off_sync and monitor_power_sync 0 and 1', () {
+      expect(
+        AppConfig.fromCfgLines(const [
+          'cfg screen_off_sync 1',
+          'cfg monitor_power_sync 1',
+        ]).screenOffSync,
+        isTrue,
+      );
+      expect(
+        AppConfig.fromCfgLines(const [
+          'cfg screen_off_sync 1',
+          'cfg monitor_power_sync 1',
+        ]).monitorPowerSync,
+        isTrue,
+      );
+      expect(
+        AppConfig.fromCfgLines(const [
+          'cfg screen_off_sync 0',
+          'cfg monitor_power_sync 0',
+        ]).screenOffSync,
+        isFalse,
+      );
+      expect(
+        AppConfig.fromCfgLines(const [
+          'cfg screen_off_sync 0',
+          'cfg monitor_power_sync 0',
+        ]).monitorPowerSync,
+        isFalse,
       );
     });
 

@@ -275,6 +275,17 @@ mixin _HelperIpcSetters on _HelperSolidGate, _HelperStatusHandlers {
     }
   }
 
+  /// 显示器物理电源联动：已连接则下发；未连接静默。
+  @override
+  void sendMonitorPowerSync(bool enabled) {
+    if (!_client.isConnected) return;
+    try {
+      _sendIpc('set monitor_power_sync ${enabled ? 1 : 0}');
+    } catch (e) {
+      _patch(message: '$e');
+    }
+  }
+
   /// 开机自启：已连接则下发；未连接静默。
   @override
   void sendAutostart(bool enabled) {

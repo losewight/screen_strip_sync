@@ -50,7 +50,8 @@
 | `set mode a\|b` | 已废弃，仅兼容旧配置 |
 | `set com COMn` | 只改配置；真正切串口需 `reconnect` |
 | `set sleep_sync 0\|1` | 休眠同步 |
-| `set screen_off_sync 0\|1` | 息屏同步（显示器关闭时关灯） |
+| `set screen_off_sync 0\|1` | 息屏同步（Windows 系统息屏时关灯） |
+| `set monitor_power_sync 0\|1` | 显示器电源联动（外接屏物理电源键 / 热插拔关灯） |
 | `set shutdown_off 0\|1` | 关机 / 注销时是否关灯 |
 | `set autostart 0\|1` | 写入注册表开机自启 |
 | `highlight <0..9>` | 校准：仅点亮指定段 |
@@ -132,7 +133,8 @@ map / region 在 helper 内都会经过输出端暗门（RGB 死区 + 色相冻�
 | `comPort` / `lastConnectedCom` | 串口 |
 | `captureOutput` | DXGI DeviceName；空 = auto 跟主屏 |
 | `autoSleepSync` | 休眠同步 |
-| `screenOffSync` | 息屏同步（显示器关闭时关灯） |
+| `screenOffSync` | 息屏同步（系统息屏时关灯） |
+| `monitorPowerSync` | 显示器电源联动（物理关屏 / 热插拔关灯） |
 | `turnOffOnShutdown` | 关机关灯 |
 | `startOnBoot` | 开机自启 |
 | `segmentMap` | map 段矩形 |

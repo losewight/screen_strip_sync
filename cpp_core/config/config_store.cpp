@@ -232,6 +232,16 @@ void config_set_screen_off_sync(bool on) {
   helper_set_screen_off_sync(on);
 }
 
+void config_set_monitor_power_sync(bool on) {
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_cfg.monitorPowerSync = on;
+    mark_dirty_unlocked();
+  }
+  ensure_saver_started();
+  helper_set_monitor_power_sync(on);
+}
+
 void config_set_shutdown_off(bool on) {
   {
     std::lock_guard<std::mutex> lock(g_mu);

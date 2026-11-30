@@ -60,6 +60,11 @@ void send_engine_status(SOCKET client) {
 }
 
 void send_display_status(SOCKET client) {
+  // 息屏/物理关屏暂灭期间保留内部 g_intent 以便恢复，但对外推送 soft_off 使 UI 走「已熄灯」逻辑
+  if (helper_is_monitor_blanked()) {
+    send_status_kv(client, "display", "soft_off");
+    return;
+  }
   DisplayIntent intent = engine_get_display_intent();
   switch (intent.kind) {
   case DisplayIntentKind::Engine:
@@ -178,6 +183,8 @@ void push_config_lines(SOCKET client) {
   send_line(client, "cfg serial_configured %d\n", c.serialConfigured ? 1 : 0);
   send_line(client, "cfg sleep_sync %d\n", c.autoSleepSync ? 1 : 0);
   send_line(client, "cfg screen_off_sync %d\n", c.screenOffSync ? 1 : 0);
+  send_line(client, "cfg monitor_power_sync %d\n",
+            c.monitorPowerSync ? 1 : 0);
   send_line(client, "cfg shutdown_off %d\n", c.turnOffOnShutdown ? 1 : 0);
   send_line(client, "cfg autostart %d\n", c.startOnBoot ? 1 : 0);
   send_line(client, "cfg region_algo %s\n",

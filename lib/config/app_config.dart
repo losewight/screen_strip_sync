@@ -60,6 +60,7 @@ class AppConfig {
     this.serialConfigured = false,
     this.autoSleepSync = true,
     this.screenOffSync = false,
+    this.monitorPowerSync = false,
     this.turnOffOnShutdown = true,
     this.startOnBoot = false,
     this.segmentMap,
@@ -120,6 +121,9 @@ class AppConfig {
 
   /// 息屏时自动熄灭灯带，亮屏后恢复（与 sleep_sync 独立）。
   final bool screenOffSync;
+
+  /// 外接显示器物理电源开关 / 热插拔联动（PnP + DDC/CI；与 screen_off_sync 独立）。
+  final bool monitorPowerSync;
 
   /// Windows 关机时是否自动关闭灯带；经 `set shutdown_off` 下发。
   final bool turnOffOnShutdown;
@@ -188,6 +192,7 @@ class AppConfig {
     bool? serialConfigured,
     bool? autoSleepSync,
     bool? screenOffSync,
+    bool? monitorPowerSync,
     bool? turnOffOnShutdown,
     bool? startOnBoot,
     List<SegmentSample>? segmentMap,
@@ -221,6 +226,7 @@ class AppConfig {
       serialConfigured: serialConfigured ?? this.serialConfigured,
       autoSleepSync: autoSleepSync ?? this.autoSleepSync,
       screenOffSync: screenOffSync ?? this.screenOffSync,
+      monitorPowerSync: monitorPowerSync ?? this.monitorPowerSync,
       turnOffOnShutdown: turnOffOnShutdown ?? this.turnOffOnShutdown,
       startOnBoot: startOnBoot ?? this.startOnBoot,
       segmentMap: clearSegmentMap ? null : (segmentMap ?? this.segmentMap),
@@ -258,6 +264,7 @@ class AppConfig {
     var serialConfigured = false;
     var sleepSync = true;
     var screenOffSync = false;
+    var monitorPowerSync = false;
     var shutdownOff = true;
     var autostart = false;
     List<SegmentSample>? map;
@@ -328,6 +335,8 @@ class AppConfig {
           if (val == '0' || val == '1') sleepSync = val == '1';
         case 'screen_off_sync':
           if (val == '0' || val == '1') screenOffSync = val == '1';
+        case 'monitor_power_sync':
+          if (val == '0' || val == '1') monitorPowerSync = val == '1';
         case 'shutdown_off':
           if (val == '0' || val == '1') shutdownOff = val == '1';
         case 'autostart':
@@ -401,6 +410,7 @@ class AppConfig {
       serialConfigured: serialConfigured,
       autoSleepSync: sleepSync,
       screenOffSync: screenOffSync,
+      monitorPowerSync: monitorPowerSync,
       turnOffOnShutdown: shutdownOff,
       startOnBoot: autostart,
       segmentMap: map,
