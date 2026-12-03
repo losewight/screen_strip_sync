@@ -24,6 +24,8 @@ MonitorPowerAction MonitorPowerStateMachine::report_on(std::uint64_t now_ms,
   const bool was_off = (emitted_ == MonitorTargetState::Off);
   emitted_ = MonitorTargetState::On;
   if (was_off) {
+    last_wake_ms_ = now_ms;
+    has_wake_floor_ = (cfg_.post_wake_off_floor_ms > 0);
     last_action_reason_ = reason ? reason : "monitor on";
     return MonitorPowerAction::TurnOn;
   }
@@ -31,9 +33,10 @@ MonitorPowerAction MonitorPowerStateMachine::report_on(std::uint64_t now_ms,
 }
 
 void MonitorPowerStateMachine::report_off_strong(std::uint64_t now_ms,
-                                                 const char *reason) {
+                                                 const char *reason,
+                                                 bool honor_wake_floor) {
   ddcci_fail_count_ = 0;
-  schedule_off(now_ms, reason ? reason : "strong off");
+  schedule_off(now_ms, reason ? reason : "strong off", honor_wake_floor);
 }
 
 MonitorPowerAction
@@ -47,7 +50,7 @@ MonitorPowerStateMachine::report_ddcci_ok_on(std::uint64_t now_ms) {
 void MonitorPowerStateMachine::report_ddcci_ok_off(std::uint64_t now_ms) {
   ddcci_supported_ = true;
   ddcci_grace_until_ms_ = 0;
-  report_off_strong(now_ms, "ddcci vcp 0xd6=off");
+  report_off_strong(now_ms, "ddcci vcp 0xd6=off", true);
 }
 
 void MonitorPowerStateMachine::report_ddcci_error(std::uint64_t now_ms,
@@ -60,7 +63,8 @@ void MonitorPowerStateMachine::report_ddcci_error(std::uint64_t now_ms,
   }
   ++ddcci_fail_count_;
   if (ddcci_fail_count_ >= cfg_.ddcci_fail_threshold) {
-    schedule_off(now_ms, err_desc ? err_desc : "ddcci consecutive errors");
+    schedule_off(now_ms, err_desc ? err_desc : "ddcci consecutive errors",
+                 true);
   }
 }
 
@@ -75,6 +79,7 @@ MonitorPowerAction MonitorPowerStateMachine::tick(std::uint64_t now_ms) {
     return MonitorPowerAction::None;
   }
   emitted_ = MonitorTargetState::Off;
+  has_wake_floor_ = false;
   last_action_reason_ = reason;
   return MonitorPowerAction::TurnOff;
 }
@@ -87,6 +92,8 @@ void MonitorPowerStateMachine::reset(bool keep_ddcci_supported) {
   last_action_reason_ = "";
   ddcci_fail_count_ = 0;
   ddcci_grace_until_ms_ = 0;
+  has_wake_floor_ = false;
+  last_wake_ms_ = 0;
   if (!keep_ddcci_supported) {
     ddcci_supported_ = false;
   }
@@ -98,11 +105,26 @@ void MonitorPowerStateMachine::set_ddcci_supported(bool supported) {
 }
 
 void MonitorPowerStateMachine::schedule_off(std::uint64_t now_ms,
-                                            const char *reason) {
-  if (emitted_ == MonitorTargetState::Off || pending_off_) {
+                                            const char *reason,
+                                            bool honor_wake_floor) {
+  if (emitted_ == MonitorTargetState::Off) {
+    return;
+  }
+  std::uint64_t deadline = now_ms + cfg_.off_debounce_ms;
+  if (honor_wake_floor && has_wake_floor_) {
+    const std::uint64_t floor = last_wake_ms_ + cfg_.post_wake_off_floor_ms;
+    if (floor > deadline) {
+      deadline = floor;
+    }
+  }
+  if (pending_off_) {
+    if (!honor_wake_floor && deadline < off_deadline_ms_) {
+      off_deadline_ms_ = deadline;
+      pending_reason_ = reason ? reason : "off";
+    }
     return;
   }
   pending_off_ = true;
-  off_deadline_ms_ = now_ms + cfg_.off_debounce_ms;
+  off_deadline_ms_ = deadline;
   pending_reason_ = reason ? reason : "off";
 }

@@ -81,8 +81,11 @@ std::wstring utf8_to_wide(const char *s) {
   const int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
   if (n <= 1)
     return {};
-  std::wstring out(static_cast<size_t>(n - 1), L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, s, -1, out.data(), n);
+  std::wstring out(static_cast<size_t>(n), L'\0');
+  const int written = MultiByteToWideChar(CP_UTF8, 0, s, -1, &out[0], n);
+  if (written <= 1)
+    return {};
+  out.resize(static_cast<size_t>(written - 1));
   return out;
 }
 
@@ -245,12 +248,17 @@ DWORD CALLBACK pnp_callback(HCMNOTIFICATION, PVOID, CM_NOTIFY_ACTION action,
   return ERROR_SUCCESS;
 }
 
-void emit_action(MonitorPowerAction act, const char *reason) {
+// 必须在状态机动作完成后再读取 last_action_reason()，避免 C++ 实参求值顺序导致日志错位滞后一拍
+void emit_action(MonitorPowerAction act, const MonitorPowerStateMachine &sm) {
   if (act == MonitorPowerAction::TurnOff) {
-    printf("monitor_watch: -> OFF (%s)\n", reason ? reason : "off");
+    const char *reason = sm.last_action_reason();
+    printf("monitor_watch: -> OFF (%s)\n",
+           (reason && reason[0]) ? reason : "off");
     helper_on_monitor_off();
   } else if (act == MonitorPowerAction::TurnOn) {
-    printf("monitor_watch: -> ON (%s)\n", reason ? reason : "on");
+    const char *reason = sm.last_action_reason();
+    printf("monitor_watch: -> ON (%s)\n",
+           (reason && reason[0]) ? reason : "on");
     helper_on_monitor_on();
   }
 }
@@ -344,15 +352,18 @@ void watch_thread_main() {
     // 1. OS 息屏联动（screen_off_sync）
     if (os_on) {
       if (os_off) {
-        sm.report_off_strong(now, "os display off");
+        sm.report_off_strong(now, "os display off", false);
       } else if (!hw_on) {
-        emit_action(sm.report_on(now, "os display on", false),
-                    sm.last_action_reason());
+        emit_action(sm.report_on(now, "os display on", false), sm);
       }
     }
 
     // 2. 物理显示器电源联动（monitor_power_sync）
-    if (hw_on && !(os_on && os_off) && (dirty || now >= next_poll_ms)) {
+    // 去抖到期时也强制复检一次 CCD/DDC，防止窗口末段已恢复却因尚未到 next_poll_ms 而误熄灯
+    const bool off_deadline_due =
+        sm.has_pending_off() && now >= sm.pending_off_deadline_ms();
+    if (hw_on && !(os_on && os_off) &&
+        (dirty || off_deadline_due || now >= next_poll_ms)) {
       HelperConfig cfg{};
       config_copy(&cfg);
       if (last_cfg_output != cfg.captureOutput) {
@@ -382,8 +393,7 @@ void watch_thread_main() {
           last_ccd_active = true;
 
           if (became_active && !was_unknown) {
-            emit_action(sm.report_on(now, "monitor active", true),
-                        sm.last_action_reason());
+            emit_action(sm.report_on(now, "monitor active", true), sm);
           } else {
             bool got_d6 = false;
             DWORD d6_val = 0;
@@ -393,8 +403,7 @@ void watch_thread_main() {
                 got_d6 = true;
                 ddcci_backoff_until_ms = 0;
                 if (d6_val == 0x01) {
-                  emit_action(sm.report_ddcci_ok_on(now),
-                              sm.last_action_reason());
+                  emit_action(sm.report_ddcci_ok_on(now), sm);
                 } else if (d6_val >= 0x02 && d6_val <= 0x05) {
                   sm.report_ddcci_ok_off(now);
                 }
@@ -405,16 +414,15 @@ void watch_thread_main() {
               }
             }
             if (!got_d6 && (was_unknown || os_woke)) {
-              emit_action(sm.report_on(now, "ccd active", os_woke),
-                          sm.last_action_reason());
+              emit_action(sm.report_on(now, "ccd active", os_woke), sm);
             }
           }
         }
       }
-      next_poll_ms = now + kPollIntervalMs;
+      next_poll_ms = GetTickCount64() + kPollIntervalMs;
     }
 
-    emit_action(sm.tick(now), sm.last_action_reason());
+    emit_action(sm.tick(GetTickCount64()), sm);
   }
 }
 
