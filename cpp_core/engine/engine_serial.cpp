@@ -70,7 +70,7 @@ static void detect_strip_length(HANDLE h) {
 
 bool handshake(HANDLE h) {
   static const char kAvail[] = "set_pc_available 1\r\n";
-  static const char kDim[] = "set_usb_dim_time 45\r\n";
+  static const char kDim[] = "set_usb_dim_time 20\r\n";
   static const char kLink[] = "set_pc_linkage 1\r\n";
   // 为什么：字面量改长度时魔法 20/21/18 会 silently 截断或越读
   if (!send_one_frame(h, kAvail, (DWORD)strlen(kAvail)))
