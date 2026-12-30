@@ -10,7 +10,7 @@ $Pubspec = Join-Path $Root "pubspec.yaml"
 if ((Test-Path $Pubspec) -and ((Get-Content $Pubspec -Raw) -match "(?m)^version:\s*(\d+\.\d+\.\d+)")) {
   $Version = $Matches[1]
 } else {
-  $Version = "1.1.2"
+  $Version = "1.1.3"
 }
 $Arch = "x64"
 $ZipName = "ScreenStripSync-$Version-windows-$Arch.zip"

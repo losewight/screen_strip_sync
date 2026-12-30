@@ -5,7 +5,7 @@
 
 #define MyAppName "Screen Strip Sync"
 #ifndef MyAppVersion
-#define MyAppVersion "1.1.2"
+#define MyAppVersion "1.1.3"
 #endif
 #define MyAppPublisher "Screen Strip Sync"
 #define MyAppExeName "helper.exe"
@@ -29,9 +29,12 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist_installer
 OutputBaseFilename=ScreenStripSync-{#MyAppVersion}-windows-{#MyAppArch}-Setup
+SetupIconFile=..\windows\runner\resources\app_icon.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardSmallImageFile=..\assets\app_icon.png
+WizardSmallImageBackColor=none
 DefaultDialogFontName=Microsoft YaHei UI
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}

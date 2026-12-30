@@ -1,2 +1,2 @@
-ad70fcdcacce9a3d79620c63b3dc2ccb8040f14b4da7a0e2f95d335bbe799939  ScreenStripSync-1.1.1-windows-x64-Setup.exe
-b6bbc56c0a0e692dc50fb2ca73ba328fdc6bf1d1e37605be606579e7ae840109  ScreenStripSync-1.1.1-windows-x64.zip
+d32401ae22e0737da7d613169921a0a47ba0326090a7e78414e81c32b1a0c19b  ScreenStripSync-1.1.3-windows-x64.zip
+a6f25dcf30fe4ef2e61fdca520b499c70b53a4a9b84a287d26905f0fca847e32  ScreenStripSync-1.1.3-windows-x64-Setup.exe

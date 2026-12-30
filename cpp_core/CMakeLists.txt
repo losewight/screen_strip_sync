@@ -64,67 +64,79 @@ target_compile_options(helper PRIVATE
   /utf-8
 )
 
-# D1 暗门离线回放（控制台；不编入 helper）
-add_executable(seg_gate_test
-  ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/seg_gate_test/seg_gate_test.cpp
-  engine/seg_gate.cpp
-)
-target_include_directories(seg_gate_test PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/engine
-)
-target_compile_options(seg_gate_test PRIVATE /utf-8)
+# D1 暗门离线回放（控制台；不编入 helper；仅本地存在 experiments 时配置）
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/seg_gate_test/seg_gate_test.cpp")
+  add_executable(seg_gate_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/seg_gate_test/seg_gate_test.cpp
+    engine/seg_gate.cpp
+  )
+  target_include_directories(seg_gate_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine
+  )
+  target_compile_options(seg_gate_test PRIVATE /utf-8)
+endif()
 
-# 组帧逻辑与多米数 Step 离线断言测试（控制台；不编入 helper）
-add_executable(rgb_frame_test
-  ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/rgb_frame_test/rgb_frame_test.cpp
-  engine/rgb_frame_builder.cpp
-)
-target_include_directories(rgb_frame_test PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/engine
-)
-target_compile_options(rgb_frame_test PRIVATE /utf-8)
+# 组帧逻辑与多米数 Step 离线断言测试（控制台；不编入 helper；仅本地存在 experiments 时配置）
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/rgb_frame_test/rgb_frame_test.cpp")
+  add_executable(rgb_frame_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/rgb_frame_test/rgb_frame_test.cpp
+    engine/rgb_frame_builder.cpp
+  )
+  target_include_directories(rgb_frame_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine
+  )
+  target_compile_options(rgb_frame_test PRIVATE /utf-8)
+endif()
 
 
-# 慢变黑极光色诊断（控制台；不编入 helper）
-add_executable(fade_aurora_diag
-  ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/fade_aurora_diag/fade_aurora_diag.cpp
-  engine/seg_gate.cpp
-)
-target_include_directories(fade_aurora_diag PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/engine
-)
-target_compile_options(fade_aurora_diag PRIVATE /utf-8)
+# 慢变黑极光色诊断（控制台；不编入 helper；仅本地存在 experiments 时配置）
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/fade_aurora_diag/fade_aurora_diag.cpp")
+  add_executable(fade_aurora_diag
+    ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/fade_aurora_diag/fade_aurora_diag.cpp
+    engine/seg_gate.cpp
+  )
+  target_include_directories(fade_aurora_diag PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine
+  )
+  target_compile_options(fade_aurora_diag PRIVATE /utf-8)
+endif()
 
-# E1：HDR half→sRGB8 离线断言（控制台；不编入 helper）
-add_executable(hdr_convert_test
-  ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/hdr_convert_test/hdr_convert_test.cpp
-  capture/hdr_convert.cpp
-)
-target_include_directories(hdr_convert_test PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/capture
-)
-target_compile_options(hdr_convert_test PRIVATE /utf-8)
+# E1：HDR half→sRGB8 离线断言（控制台；不编入 helper；仅本地存在 experiments 时配置）
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/hdr_convert_test/hdr_convert_test.cpp")
+  add_executable(hdr_convert_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/hdr_convert_test/hdr_convert_test.cpp
+    capture/hdr_convert.cpp
+  )
+  target_include_directories(hdr_convert_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/capture
+  )
+  target_compile_options(hdr_convert_test PRIVATE /utf-8)
+endif()
 
-# 墙色补偿离线断言测试（控制台；不编入 helper）
-add_executable(wall_comp_test
-  ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/wall_comp_test/wall_comp_test.cpp
-  engine/wall_comp.cpp
-)
-target_include_directories(wall_comp_test PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/engine
-)
-target_compile_options(wall_comp_test PRIVATE /utf-8)
+# 墙色补偿离线断言测试（控制台；不编入 helper；仅本地存在 experiments 时配置）
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/wall_comp_test/wall_comp_test.cpp")
+  add_executable(wall_comp_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/wall_comp_test/wall_comp_test.cpp
+    engine/wall_comp.cpp
+  )
+  target_include_directories(wall_comp_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine
+  )
+  target_compile_options(wall_comp_test PRIVATE /utf-8)
+endif()
 
-# 端到端流水线离线断言测试（控制台；不编入 helper）
-add_executable(pipeline_test
-  ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/pipeline_test/pipeline_test.cpp
-  engine/seg_gate.cpp
-  engine/wall_comp.cpp
-)
-target_include_directories(pipeline_test PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/engine
-)
-target_compile_options(pipeline_test PRIVATE /utf-8)
+# 端到端流水线离线断言测试（控制台；不编入 helper；仅本地存在 experiments 时配置）
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/pipeline_test/pipeline_test.cpp")
+  add_executable(pipeline_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/../experiments/pipeline_test/pipeline_test.cpp
+    engine/seg_gate.cpp
+    engine/wall_comp.cpp
+  )
+  target_include_directories(pipeline_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/engine
+  )
+  target_compile_options(pipeline_test PRIVATE /utf-8)
+endif()
 
 # 显示器电源融合状态机离线断言测试（控制台；不编入 helper；仅本地存在 experiments 时配置）
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../experiments/monitor_power_test/monitor_power_test.cpp")
